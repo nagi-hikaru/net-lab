@@ -57,7 +57,18 @@ void arp_print() {
  * @param target_ip 想要知道的目标的ip地址
  */
 void arp_req(uint8_t *target_ip) {
-    // TO-DO
+    // target_ip 可能指向 txbuf 内部，必须在重用发送缓冲区前保存
+    uint8_t ip[NET_IP_LEN];
+    memcpy(ip, target_ip, NET_IP_LEN);
+
+    if (buf_init(&txbuf, sizeof(arp_pkt_t)) != 0) {
+        return;
+    }
+    arp_pkt_t *arp_pkt = (arp_pkt_t *)txbuf.data;
+    *arp_pkt = arp_init_pkt;
+    arp_pkt->opcode16 = swap16(ARP_REQUEST);
+    memcpy(arp_pkt->target_ip, ip, NET_IP_LEN);
+    ethernet_out(&txbuf, ether_broadcast_mac, NET_PROTOCOL_ARP);
 }
 
 /**
@@ -68,6 +79,15 @@ void arp_req(uint8_t *target_ip) {
  */
 void arp_resp(uint8_t *target_ip, uint8_t *target_mac) {
     // TO-DO
+    if (buf_init(&txbuf, sizeof(arp_pkt_t)) != 0) {
+        return;
+    }
+    arp_pkt_t *arp_pkt = (arp_pkt_t *)txbuf.data;
+    *arp_pkt = arp_init_pkt;
+    arp_pkt->opcode16 = swap16(ARP_REPLY);
+    memcpy(arp_pkt->target_ip, target_ip, NET_IP_LEN);
+    memcpy(arp_pkt->target_mac, target_mac, NET_MAC_LEN);
+    ethernet_out(&txbuf, target_mac, NET_PROTOCOL_ARP);
 }
 
 /**
@@ -77,7 +97,35 @@ void arp_resp(uint8_t *target_ip, uint8_t *target_mac) {
  * @param src_mac 源mac地址
  */
 void arp_in(buf_t *buf, uint8_t *src_mac) {
-    // TO-DO
+    (void)src_mac;
+    if (buf->len < sizeof(arp_pkt_t)) {
+        return;
+    }
+
+    arp_pkt_t *arp_pkt = (arp_pkt_t *)buf->data;
+    uint16_t opcode = swap16(arp_pkt->opcode16);
+    if (swap16(arp_pkt->hw_type16) != ARP_HW_ETHER ||
+        swap16(arp_pkt->pro_type16) != NET_PROTOCOL_IP ||
+        arp_pkt->hw_len != NET_MAC_LEN ||
+        arp_pkt->pro_len != NET_IP_LEN ||
+        (opcode != ARP_REQUEST && opcode != ARP_REPLY)) {
+        return;
+    }
+
+    // 更新 arp_table
+    map_set(&arp_table, arp_pkt->sender_ip, arp_pkt->sender_mac);
+
+    buf_t *pending = map_get(&arp_buf, arp_pkt->sender_ip);
+    if (pending != NULL) {
+        ethernet_out(pending, arp_pkt->sender_mac, NET_PROTOCOL_IP);
+        map_delete(&arp_buf, arp_pkt->sender_ip);
+    }
+
+    // 回复 arp 请求
+    if (opcode == ARP_REQUEST &&
+        memcmp(arp_pkt->target_ip, net_if_ip, NET_IP_LEN) == 0) {
+        arp_resp(arp_pkt->sender_ip, arp_pkt->sender_mac);
+    }
 }
 
 /**
@@ -87,7 +135,22 @@ void arp_in(buf_t *buf, uint8_t *src_mac) {
  * @param ip 目标ip地址
  */
 void arp_out(buf_t *buf, uint8_t *ip) {
-    // TO-DO
+    uint8_t *mac = map_get(&arp_table, ip);
+    if (mac != NULL) {
+        ethernet_out(buf, mac, NET_PROTOCOL_IP);
+        return;
+    }
+
+    // 已经在等待这个 IP 的 ARP 响应
+    if (map_get(&arp_buf, ip) != NULL) {
+        return;
+    }
+
+    // 缓存 ip 包
+    if (map_set(&arp_buf, ip, buf) != 0) {
+        return;
+    }
+    arp_req(ip);
 }
 
 /**
