@@ -69,8 +69,22 @@ uint8_t ip_prefix_match(uint8_t *ipa, uint8_t *ipb) {
  * @param len 要计算的长度
  * @return uint16_t 校验和
  */
-uint16_t checksum16(uint16_t *data, size_t len) {
-    // TO-DO
+uint16_t checksum16(uint16_t *buf, size_t len) {
+    uint32_t result = 0;
+
+    while (len >= 2) {
+        result += *buf++;
+        len -= 2;
+    }
+    if (len > 0) {
+        result += *((uint8_t *)buf);
+    }
+
+    while (result >> 16) {
+        result = (result >> 16) + (result & 0xffff);
+    }
+
+    return ~(uint16_t)result;
 }
 
 #pragma pack(1)

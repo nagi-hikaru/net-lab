@@ -135,6 +135,7 @@ void arp_in(buf_t *buf, uint8_t *src_mac) {
  * @param ip 目标ip地址
  */
 void arp_out(buf_t *buf, uint8_t *ip) {
+    // 检查 ARP 缓存
     uint8_t *mac = map_get(&arp_table, ip);
     if (mac != NULL) {
         ethernet_out(buf, mac, NET_PROTOCOL_IP);
