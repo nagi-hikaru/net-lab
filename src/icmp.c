@@ -10,7 +10,20 @@
  * @param src_ip 源ip地址
  */
 static void icmp_resp(buf_t *req_buf, uint8_t *src_ip) {
-    // TO-DO
+    if (buf_init(&txbuf, req_buf->len) != 0) return;
+
+    // 复制数据包
+    memcpy(txbuf.data, req_buf->data, req_buf->len);
+
+    icmp_hdr_t *header = (icmp_hdr_t *)txbuf.data;
+    // 填充 icmp 头部
+    header->type = ICMP_TYPE_ECHO_REPLY;
+    header->checksum16 = 0;
+    // 计算校验和
+    header->checksum16 = checksum16((uint16_t *)txbuf.data, txbuf.len);
+
+    // 传递到 ip 层
+    ip_out(&txbuf, src_ip, NET_PROTOCOL_ICMP);
 }
 
 /**
@@ -20,7 +33,17 @@ static void icmp_resp(buf_t *req_buf, uint8_t *src_ip) {
  * @param src_ip 源ip地址
  */
 void icmp_in(buf_t *buf, uint8_t *src_ip) {
-    // TO-DO
+    // 丢弃长度不达标的数据包
+    if (buf->len < sizeof(icmp_hdr_t)) return;
+     // 检验校验和
+    if (checksum16((uint16_t *)buf->data, buf->len) != 0) return;
+
+    // 解析 icmp 头部
+    icmp_hdr_t *header = (icmp_hdr_t *)buf->data;
+    // 回复回显请求
+    if (header->type == ICMP_TYPE_ECHO_REQUEST && header->code == 0) {
+        icmp_resp(buf, src_ip);
+    }
 }
 
 /**
@@ -31,7 +54,29 @@ void icmp_in(buf_t *buf, uint8_t *src_ip) {
  * @param code icmp code，协议不可达或端口不可达
  */
 void icmp_unreachable(buf_t *recv_buf, uint8_t *src_ip, icmp_code_t code) {
-    // TO-DO
+    const ip_hdr_t *ip_header = (ip_hdr_t *)recv_buf->data;
+    size_t ip_hdr_len = ip_header->hdr_len * IP_HDR_LEN_PER_BYTE;
+    size_t ip_data_len = swap16(ip_header->total_len16) - ip_hdr_len;
+    size_t ip_part_len = ip_hdr_len + ((ip_data_len < 8) ? ip_data_len : 8);
+
+    if (buf_init(&txbuf, sizeof(icmp_hdr_t) + ip_part_len) != 0) return;
+
+    // 填充 icmp 头部
+    icmp_hdr_t *header = (icmp_hdr_t *)txbuf.data;
+    header->type = ICMP_TYPE_UNREACH;
+    header->code = code;
+    header->checksum16 = 0;
+    header->id16 = 0;
+    header->seq16 = 0;
+
+    // 填充 ip 数据包数据
+    memcpy(header + 1, recv_buf->data, ip_part_len);
+
+    // 计算校验和
+    header->checksum16 = checksum16((uint16_t *)header, txbuf.len);
+
+    // 传递到 ip 层
+    ip_out(&txbuf, src_ip, NET_PROTOCOL_ICMP);
 }
 
 /**
