@@ -107,5 +107,35 @@ typedef struct peso_hdr {
  * @return uint16_t 计算得到的16位校验和
  */
 uint16_t transport_checksum(uint8_t protocol, buf_t *buf, uint8_t *src_ip, uint8_t *dst_ip) {
-    // TO-DO
+    int padding = 0;
+    uint8_t temp[sizeof(peso_hdr_t)];
+
+    // 添加伪头部
+    if (buf_add_header(buf, sizeof(peso_hdr_t)) != 0) return 0;
+    memcpy(temp, buf->data, sizeof(peso_hdr_t));
+    peso_hdr_t *header = (peso_hdr_t *)buf->data;
+    memcpy(header->src_ip, src_ip, NET_IP_LEN);
+    memcpy(header->dst_ip, dst_ip, NET_IP_LEN);
+    header->placeholder = 0;
+    header->protocol = protocol;
+    header->total_len16 = swap16(buf->len - sizeof(peso_hdr_t));
+
+    // 添加填充
+    if (buf->len % 2) {
+        padding = 1;
+        if (buf_add_padding(buf, 1) != 0) {
+            memcpy(buf->data, temp, sizeof(peso_hdr_t));
+            if (buf_remove_header(buf, sizeof(peso_hdr_t))) return 0;
+            return 0;
+        }
+    }
+
+    uint16_t checksum =  checksum16((uint16_t *)buf->data, buf->len);
+
+    // 恢复原数据包
+    memcpy(buf->data, temp, sizeof(peso_hdr_t));
+    if (buf_remove_header(buf, sizeof(peso_hdr_t)) != 0) return 0;
+    if (padding && buf_remove_padding(buf, 1) != 0) return 0;
+
+    return checksum;
 }
