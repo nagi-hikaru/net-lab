@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <time.h>
 
+uint64_t now(void);  // 返回单调时钟的微秒时间戳
 uint16_t checksum16(uint16_t *data, size_t len);
 uint16_t transport_checksum(uint8_t protocol, buf_t *buf, uint8_t *src_ip, uint8_t *dst_ip);
 

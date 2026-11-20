@@ -19,6 +19,8 @@ add_compile_options(-Wall -g)
 include_directories(./include ./Npcap/Include)
 link_directories(./Npcap/Lib ./Npcap/Lib/x64)
 aux_source_directory(./src DIR_SRCS)
+# 从公共源码列表中移除 ping.c，仅由 ping 目标编译
+list(REMOVE_ITEM DIR_SRCS ./src/ping.c)
 
 add_executable(udp_server
     ${DIR_SRCS}
@@ -40,6 +42,14 @@ add_executable(web_server
 )
 target_link_libraries(web_server ${PCAP})
 target_compile_definitions(web_server PUBLIC HTTP_RESOURCE_DIR="${HTTP_RESOURCE_DIR}" ICMP TCP)
+
+add_executable(ping
+    ${DIR_SRCS}
+    ./src/ping.c
+    ./app/main.c
+)
+target_link_libraries(ping ${PCAP} m)
+target_compile_definitions(ping PRIVATE ICMP)
 
 set(TEST_FIX_SOURCE 
     testing/faker/driver.c 

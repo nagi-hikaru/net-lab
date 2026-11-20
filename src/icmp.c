@@ -3,6 +3,27 @@
 #include "ip.h"
 #include "net.h"
 
+static net_handler_t echo_handler;
+
+void icmp_set_echo_handler(net_handler_t handler) {
+    echo_handler = handler;
+}
+
+void icmp_req(buf_t *buf, uint8_t *dst_ip, uint16_t id, uint16_t seq) {
+    if (buf_add_header(buf, sizeof(icmp_hdr_t)) != 0)
+        return;
+
+    icmp_hdr_t *header = (icmp_hdr_t *)buf->data;
+    header->type = ICMP_TYPE_ECHO_REQUEST;
+    header->code = 0;
+    header->checksum16 = 0;
+    header->id16 = swap16(id);
+    header->seq16 = swap16(seq);
+    header->checksum16 = checksum16((uint16_t *)buf->data, buf->len);
+
+    ip_out(buf, dst_ip, NET_PROTOCOL_ICMP);
+}
+
 /**
  * @brief 发送icmp响应
  *
@@ -35,7 +56,7 @@ static void icmp_resp(buf_t *req_buf, uint8_t *src_ip) {
 void icmp_in(buf_t *buf, uint8_t *src_ip) {
     // 丢弃长度不达标的数据包
     if (buf->len < sizeof(icmp_hdr_t)) return;
-     // 检验校验和
+    // 检验校验和
     if (checksum16((uint16_t *)buf->data, buf->len) != 0) return;
 
     // 解析 icmp 头部
@@ -43,6 +64,8 @@ void icmp_in(buf_t *buf, uint8_t *src_ip) {
     // 回复回显请求
     if (header->type == ICMP_TYPE_ECHO_REQUEST && header->code == 0) {
         icmp_resp(buf, src_ip);
+    } else if (header->type == ICMP_TYPE_ECHO_REPLY && header->code == 0 && echo_handler) {
+        echo_handler(buf, src_ip);
     }
 }
 
