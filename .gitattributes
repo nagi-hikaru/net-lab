@@ -7,3 +7,6 @@
 *.jpg binary
 *.jpeg binary
 *.png binary
+
+# Keep report PDFs unchanged across platforms.
+*.pdf binary

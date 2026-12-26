@@ -1,8 +1,43 @@
-/build
-/.vscode
-log
-out.pcap
-/testing/Temporary/
+# Local editor and system files
+/.vscode/
+/.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# CMake build trees and generated files
+/build/
+/build-*/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+/cmake_install.cmake
+/CTestTestfile.cmake
+/compile_commands.json
+/CMakeUserPresets.json
+
+# Test outputs. Keep the original inputs and demo captures in testing/data.
 /Testing/Temporary/
-/commit.patch
+/testing/Temporary/
+log
+*.log
+out.pcap
+*.pcapng
+*.pcap
+!/testing/data/*/in.pcap
+!/testing/data/*/demo_out.pcap
+
+# Exported patches and temporary copies
+*.patch
 /.commit.patch-*.tmp
+*.bak
+*~
